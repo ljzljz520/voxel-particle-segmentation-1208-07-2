@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>三维试样盘 · 逐粒点选与体积</title>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="mark"></span>
+          <span>三维试样盘</span>
+        </div>
+        <div class="controls">
+          <label>
+            样本
+            <select id="sample-select"></select>
+          </label>
+          <label>
+            接触归并
+            <select id="conn-select">
+              <option value="6" selected>共面（6 邻域）</option>
+              <option value="18">共棱（18 邻域）</option>
+              <option value="26">共角（26 邻域）</option>
+            </select>
+          </label>
+          <button id="reverse-btn" type="button">倒序载入</button>
+          <button id="rotate-btn" type="button">旋转 90°</button>
+          <button id="import-btn" type="button">导入颗粒数据</button>
+          <input id="file-input" type="file" accept=".json,.tray,.specimen" hidden />
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="stage-host">
+          <canvas id="stage"></canvas>
+          <div class="status-strip"><span id="status">准备中 …</span></div>
+          <div class="hint">左键点选 · 拖动旋转 · 滚轮缩放</div>
+        </section>
+
+        <aside class="sidebar">
+          <section class="panel" id="selection-panel">
+            <h2>选中颗粒</h2>
+            <div id="selection"><p class="muted">点选一粒查看编号与实占格数。</p></div>
+          </section>
+
+          <section class="panel grow">
+            <h2>颗粒清单 <span class="count" id="grain-count">0</span></h2>
+            <div class="grain-list" id="grain-list"></div>
+          </section>
+
+          <section class="panel">
+            <h2>核对</h2>
+            <div id="audit" class="audit">
+              <p class="muted">按面逐格核对的小样清单：每格一行，含原格号、坐标、颗粒编号、六面暴露位、该粒体积。导出为制表符分隔文件。</p>
+              <button id="audit-btn" type="button">导出小样核对清单</button>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>
