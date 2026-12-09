@@ -8,6 +8,7 @@ build/
 .output/
 coverage/
 bench-report.json
+bagging-bench.json
 .turbo/
 .cache/
 .parcel-cache/

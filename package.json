@@ -10,7 +10,8 @@
     "test": "vitest run",
     "generate": "node scripts/generate-samples.mts",
     "verify": "node scripts/verify.mts",
-    "bench": "node scripts/bench-ccl.mts"
+    "bench": "node scripts/bench-ccl.mts",
+    "bench:bagging": "node scripts/bench-bagging.mts"
   },
   "dependencies": {
     "three": "^0.187.0"

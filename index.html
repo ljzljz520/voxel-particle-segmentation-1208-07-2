@@ -42,12 +42,25 @@
         <aside class="sidebar">
           <section class="panel" id="selection-panel">
             <h2>选中颗粒</h2>
-            <div id="selection"><p class="muted">点选一粒查看编号与实占格数。</p></div>
+            <div id="selection"><p class="muted">点选一粒查看编号、物料标签、密度与原始体积。</p></div>
           </section>
 
           <section class="panel grow">
             <h2>颗粒清单 <span class="count" id="grain-count">0</span></h2>
             <div class="grain-list" id="grain-list"></div>
+          </section>
+
+          <section class="panel" id="bag-panel">
+            <h2>试样分袋称重 <span class="count" id="bag-count">0</span></h2>
+            <div id="bag-summary" class="bag-summary muted">
+              按原始物料标签逐袋分装，破颗粒进废料袋。
+            </div>
+            <div class="bag-list" id="bag-list"></div>
+            <div class="bag-actions">
+              <button id="weigh-all-btn" type="button">按计算净重模拟上秤</button>
+              <button id="issue-all-btn" type="button">整盘签发袋单</button>
+              <button id="bag-sheet-btn" type="button">导出称重袋单</button>
+            </div>
           </section>
 
           <section class="panel">

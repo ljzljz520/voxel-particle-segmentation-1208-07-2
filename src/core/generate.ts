@@ -18,16 +18,20 @@ export interface GrainSpec {
   contact: ContactKind;
   /** Number of cells in this grain. */
   cells: number;
-  /** Palette slot, 1..255. */
+  /** Palette/material slot, 1..255. */
   color: number;
+  /** True when the grain is a broken particle that must go to the waste bag. */
+  reject?: boolean;
 }
 
 export interface GeneratedSpecimen {
   dims: [number, number, number];
   /** 1 = occupied. */
   voxels: Uint8Array;
-  /** Palette slot per occupied cell; 0 for empty. */
+  /** Palette/material slot per occupied cell; 0 for empty. */
   colors: Uint8Array;
+  /** 1 on cells of grains flagged as broken particles; those cells go to waste. */
+  rejects: Uint8Array;
   /** One entry per grain, in planting order. */
   grains: GrainSpec[];
   /** Total occupied cells. */
@@ -44,6 +48,8 @@ export interface GenerateOptions {
   maxCells?: number;
   /** Fraction of grains emitted as planted contact pairs. */
   pairFraction?: number;
+  /** Fraction of grains planted as broken particles that must be rejected. */
+  rejectFraction?: number;
 }
 
 function mulberry32(seed: number): () => number {
@@ -104,12 +110,14 @@ export function generateSpecimen(opts: GenerateOptions = {}): GeneratedSpecimen 
   const minCells = opts.minCells ?? 120;
   const maxCells = opts.maxCells ?? 1500;
   const pairFraction = opts.pairFraction ?? 0.4;
+  const rejectFraction = opts.rejectFraction ?? 0.06;
   const rand = mulberry32(opts.seed ?? 20241209);
   const [nx, ny, nz] = dims;
   const nxy = nx * ny;
   const total = nxy * nz;
   const voxels = new Uint8Array(total);
   const colors = new Uint8Array(total);
+  const rejects = new Uint8Array(total);
   // 1 when the cell is occupied or lies within the one-cell halo of one.
   const blocked = new Uint8Array(total);
   const grains: GrainSpec[] = [];
@@ -257,10 +265,11 @@ export function generateSpecimen(opts: GenerateOptions = {}): GeneratedSpecimen 
     return strongest === wanted;
   };
 
-  const commit = (cells: ReadonlySet<number>, color: number) => {
+  const commit = (cells: ReadonlySet<number>, color: number, reject = false) => {
     for (const idx of cells) {
       voxels[idx] = 1;
       colors[idx] = color;
+      if (reject) rejects[idx] = 1;
       mark(idx);
     }
   };
@@ -313,14 +322,16 @@ export function generateSpecimen(opts: GenerateOptions = {}): GeneratedSpecimen 
 
       const colorA = nextColor();
       const seedA = a.values().next().value as number;
-      commit(a, colorA);
-      grains.push({ contact: 'isolated', cells: a.size, color: colorA });
+      const rejectA = rand() < rejectFraction;
+      commit(a, colorA, rejectA);
+      grains.push({ contact: 'isolated', cells: a.size, color: colorA, reject: rejectA });
       seedCells[grains.length - 1] = seedA;
 
       const colorB = nextColor();
       const seedB = b.values().next().value as number;
-      commit(b, colorB);
-      grains.push({ contact: kind, cells: b.size, color: colorB });
+      const rejectB = rand() < rejectFraction;
+      commit(b, colorB, rejectB);
+      grains.push({ contact: kind, cells: b.size, color: colorB, reject: rejectB });
       seedCells[grains.length - 1] = seedB;
       pairsPlaced++;
       return;
@@ -343,13 +354,14 @@ export function generateSpecimen(opts: GenerateOptions = {}): GeneratedSpecimen 
     if (!blob) { failures++; continue; }
     if (!clearAt(blob)) { failures++; continue; }
     const color = nextColor();
+    const reject = rand() < rejectFraction;
     const seed = blob.values().next().value as number;
-    commit(blob, color);
-    grains.push({ contact: 'isolated', cells: blob.size, color });
+    commit(blob, color, reject);
+    grains.push({ contact: 'isolated', cells: blob.size, color, reject });
     seedCells[grains.length - 1] = seed;
   }
 
   let filledCells = 0;
   for (let i = 0; i < total; i++) if (voxels[i] !== 0) filledCells++;
-  return { dims, voxels, colors, grains, filledCells, seedCells };
+  return { dims, voxels, colors, rejects, grains, filledCells, seedCells };
 }

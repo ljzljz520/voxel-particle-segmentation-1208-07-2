@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { labelVoxels } from '../src/core/connectivity.ts';
 import { transformVoxels } from '../src/core/transform.ts';
 import { buildSample, sampleCatalog } from '../src/core/samples.ts';
+import { densityForLabel } from '../src/core/materials.ts';
 
 const OUT = process.argv[2] ?? 'public/samples';
 const CHUNK_EDGE = 16;
@@ -27,7 +28,16 @@ interface Serialized {
   grains: Array<{ contact: string }>;
   /** Native labeling of the chunked box: one row per selectable object. */
   objects: Array<{ id: number; cells: number; minIndex: number }>;
-  chunks: Array<{ origin: [number, number, number]; size: [number, number, number]; data: string }>;
+  /** Density per material label, index 0 unused. */
+  densities: number[];
+  chunks: Array<{
+    origin: [number, number, number];
+    size: [number, number, number];
+    data: string;
+    labels: string;
+    rejects: string;
+    volumes: string;
+  }>;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -39,7 +49,17 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bin, 'binary').toString('base64');
 }
 
-function chunkBox(dims: [number, number, number], voxels: Uint8Array, colors: Uint8Array) {
+/** Deterministic raw per-cell volume in 0.85..1.18 units, keyed on cell index. */
+function cellVolume(flatIndex: number): number {
+  return Math.round((0.85 + ((flatIndex * 13 + 7) % 34) / 100) * 1e4) / 1e4;
+}
+
+function chunkBox(
+  dims: [number, number, number],
+  voxels: Uint8Array,
+  colors: Uint8Array,
+  rejects: Uint8Array
+) {
   const [nx, ny, nz] = dims;
   const chunks: Serialized['chunks'] = [];
   for (let oz = 0; oz < nz; oz += CHUNK_EDGE) {
@@ -48,21 +68,40 @@ function chunkBox(dims: [number, number, number], voxels: Uint8Array, colors: Ui
         const sx = Math.min(CHUNK_EDGE, nx - ox);
         const sy = Math.min(CHUNK_EDGE, ny - oy);
         const sz = Math.min(CHUNK_EDGE, nz - oz);
-        const data = new Uint8Array(sx * sy * sz);
+        const cells = sx * sy * sz;
+        const data = new Uint8Array(cells);
+        const labels = new Uint16Array(cells);
+        const chunkRejects = new Uint8Array(cells);
+        const volumes = new Float32Array(cells);
+        let nonEmpty = false;
         for (let z = 0; z < sz; z++)
           for (let y = 0; y < sy; y++)
             for (let x = 0; x < sx; x++) {
+              const li = (z * sy + y) * sx + x;
               const src = ((oz + z) * ny + (oy + y)) * nx + (ox + x);
-              if (voxels[src] !== 0) data[(z * sy + y) * sx + x] = 1;
+              if (voxels[src] !== 0) {
+                data[li] = 1;
+                // The generator's per-cell palette slot is the original material label.
+                labels[li] = colors[src];
+                chunkRejects[li] = rejects[src];
+                volumes[li] = cellVolume(src);
+                nonEmpty = true;
+              }
             }
         // Skip empty chunks entirely; assembly must be order independent.
-        if (data.some((v) => v !== 0)) {
-          chunks.push({ origin: [ox, oy, oz], size: [sx, sy, sz], data: toBase64(data) });
+        if (nonEmpty) {
+          chunks.push({
+            origin: [ox, oy, oz],
+            size: [sx, sy, sz],
+            data: toBase64(data),
+            labels: toBase64(new Uint8Array(labels.buffer)),
+            rejects: toBase64(chunkRejects),
+            volumes: toBase64(new Uint8Array(volumes.buffer)),
+          });
         }
       }
     }
   }
-  void colors;
   return chunks;
 }
 
@@ -72,6 +111,7 @@ function serialize(
   dims: [number, number, number],
   voxels: Uint8Array,
   colors: Uint8Array,
+  rejects: Uint8Array,
   contacts: string[]
 ): Serialized {
   const result = labelVoxels(dims, voxels, 6);
@@ -79,7 +119,10 @@ function serialize(
   for (let oid = 1; oid <= result.objectCount; oid++) {
     objects.push({ id: oid, cells: result.counts[oid], minIndex: result.minIndex[oid] });
   }
-  void colors;
+  let maxLabel = 0;
+  for (let i = 0; i < colors.length; i++) if (colors[i] > maxLabel) maxLabel = colors[i];
+  const densities: number[] = [0];
+  for (let label = 1; label <= maxLabel; label++) densities.push(densityForLabel(label));
   return {
     format: 'voxel-specimen-tray/1',
     id,
@@ -87,7 +130,8 @@ function serialize(
     dims,
     grains: contacts.map((c) => ({ contact: c })),
     objects,
-    chunks: chunkBox(dims, voxels, colors),
+    densities,
+    chunks: chunkBox(dims, voxels, colors, rejects),
   };
 }
 
@@ -109,7 +153,7 @@ function main(): void {
   for (let i = 0; i < catalog.length; i++) {
     const desc = catalog[i];
     const built = buildSample(desc);
-    const plain = serialize(desc.id, desc.name, built.dims, built.voxels, built.colors, built.grains.map((g) => g.contact));
+    const plain = serialize(desc.id, desc.name, built.dims, built.voxels, built.colors, built.rejects, built.grains.map((g) => g.contact));
     const file = `${desc.id}.json`;
     writeFileSync(join(OUT, file), JSON.stringify(plain));
 

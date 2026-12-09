@@ -195,3 +195,63 @@ export function labelTransformed(
 ): LabelResult {
   return labelVoxels(dims, voxels, connectivity);
 }
+
+/**
+ * Apply the same quarter-turn / reversal as {@link transformVoxels} to any
+ * per-cell typed raster (material labels, reject flags, raw volumes), so every
+ * cell attribute keeps tracking its cell through box orientation changes.
+ */
+export function transformRaster<T extends Uint8Array | Uint16Array | Uint32Array | Float32Array>(
+  dims: readonly [number, number, number],
+  src: T,
+  t: BoxTransform,
+  ctor: new (n: number) => T
+): { dims: [number, number, number]; data: T } {
+  let [nx, ny, nz] = dims;
+  const curDims0: [number, number, number] = [nx, ny, nz];
+  let curDims: [number, number, number] = curDims0;
+  let current = src;
+
+  if (t.reverseZ) {
+    const out = new ctor(src.length);
+    const nxy = nx * ny;
+    for (let z = 0; z < nz; z++) out.set(current.subarray(z * nxy, (z + 1) * nxy), (nz - 1 - z) * nxy);
+    current = out;
+  }
+
+  for (let turn = 0; turn < t.quarterTurns; turn++) {
+    const [ax, ay, az] = curDims;
+    const out = new ctor(src.length);
+    if (t.axis === 'z') {
+      for (let z = 0; z < az; z++)
+        for (let y = 0; y < ay; y++)
+          for (let x = 0; x < ax; x++) {
+            const srcIdx = (z * ay + y) * ax + x;
+            const d = (z * ax + x) * ay + (ay - 1 - y);
+            out[d] = current[srcIdx];
+          }
+      curDims = [ay, ax, az];
+    } else if (t.axis === 'y') {
+      for (let z = 0; z < az; z++)
+        for (let y = 0; y < ay; y++)
+          for (let x = 0; x < ax; x++) {
+            const srcIdx = (z * ay + y) * ax + x;
+            const d = (x * ay + y) * az + (az - 1 - z);
+            out[d] = current[srcIdx];
+          }
+      curDims = [az, ay, ax];
+    } else {
+      for (let z = 0; z < az; z++)
+        for (let y = 0; y < ay; y++)
+          for (let x = 0; x < ax; x++) {
+            const srcIdx = (z * ay + y) * ax + x;
+            const d = (y * az + (az - 1 - z)) * ax + x;
+            out[d] = current[srcIdx];
+          }
+      curDims = [ax, az, ay];
+    }
+    current = out;
+  }
+
+  return { dims: curDims, data: current };
+}

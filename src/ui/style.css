@@ -227,3 +227,102 @@ html, body {
   cursor: pointer;
 }
 .audit button:hover { border-color: var(--accent-2); }
+
+/* ------------------------------------------------------------- bagging panel */
+#bag-panel { flex: 0 0 auto; max-height: 42%; }
+.bag-summary {
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.bag-summary strong { color: var(--text); }
+.bag-list {
+  overflow-y: auto;
+  margin: 0 -6px 8px;
+  padding: 0 6px;
+  max-height: 220px;
+}
+.bag-row {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.bag-row.status-issued { border-color: rgba(127, 180, 255, 0.5); }
+.bag-row.status-withdrawn { border-color: rgba(255, 140, 90, 0.6); }
+.bag-row.bag-waste { opacity: 0.85; border-style: dashed; }
+.bag-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.bag-no { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.bag-label { flex: 1 1 auto; color: var(--text); }
+.bag-status { color: var(--muted); font-size: 10px; }
+.bag-meta { color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.bag-meta .ok { color: #7fd49a; }
+.bag-meta .bad { color: #ff8a6b; }
+.bag-row-actions { display: flex; gap: 6px; margin-top: 5px; }
+.bag-row-actions button {
+  flex: 1 1 auto;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bag-row-actions button:hover:not(:disabled) { border-color: var(--accent); }
+.bag-row-actions button:disabled { opacity: 0.4; cursor: default; }
+.bag-waste-head {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: none;
+  margin: 8px 0 4px;
+  letter-spacing: 0.4px;
+}
+.bag-actions { display: flex; gap: 6px; }
+.bag-actions button {
+  flex: 1 1 auto;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 4px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bag-actions button:hover { border-color: var(--accent-2); }
+
+.tag {
+  display: inline-block;
+  border-radius: 9px;
+  padding: 0 7px;
+  font-size: 10px;
+  line-height: 16px;
+}
+.tag-waste { background: rgba(255, 138, 107, 0.18); color: #ff9d82; border: 1px solid rgba(255, 138, 107, 0.4); }
+.tag-ok { background: rgba(127, 212, 154, 0.16); color: #8fe0ab; border: 1px solid rgba(127, 212, 154, 0.4); }
+
+.mat-slices { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mat-slice {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.mat-slice.is-reject { border-color: rgba(255, 138, 107, 0.45); }
+.mat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 12px;
+}

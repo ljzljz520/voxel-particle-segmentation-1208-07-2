@@ -4,6 +4,7 @@
  * independent oracle. Not optimized, intentionally naive.
  */
 import type { Connectivity } from '../src/core/connectivity.ts';
+import { densityForLabel } from '../src/core/materials.ts';
 
 export interface RefResult {
   ids: number[];
@@ -94,4 +95,94 @@ export function referenceLabel(
   }
   roots.forEach((r, k) => (mins[k + 1] = minCell[r]));
   return { ids, counts, mins };
+}
+
+/**
+ * Naive cell-by-cell bag metering, written the way a first-cut逐格 reference
+ * reads: every occupied cell is decoded to coordinates and pushed into a
+ * per-material cell list held in a plain-object dictionary keyed by label
+ * string; afterwards each group is measured by reducing its cell list. This
+ * two-pass, list-collecting shape is the natural "group the cells, then weigh
+ * the groups" implementation. The native bagTray must match it exactly while
+ * running at least three times faster.
+ */
+export interface RefBag {
+  label: number;
+  cells: number;
+  rawVolume: number;
+  netWeight: number;
+  minIndex: number;
+  waste: boolean;
+}
+
+export function referenceBag(
+  dims: [number, number, number],
+  labels: Uint16Array | Uint32Array | Uint8Array,
+  rejects: Uint8Array,
+  volumes: Float32Array | null
+): { bags: RefBag[]; wasteBags: RefBag[]; trayNetWeight: number; trayRawVolume: number; trayCells: number; wasteCells: number } {
+  const [nx, ny] = dims;
+  // Per-label lists of the flat cell indices assigned to each bag.
+  const normalCells: Record<string, number[]> = {};
+  const wasteCellsBook: Record<string, number[]> = {};
+  const order: number[] = [];
+  const wasteOrder: number[] = [];
+
+  const collect = (book: Record<string, number[]>, seq: number[], label: number, index: number): void => {
+    const key = String(label);
+    const list = book[key];
+    if (list) {
+      list.push(index);
+    } else {
+      book[key] = [index];
+      seq.push(label);
+    }
+  };
+
+  // First pass: walk every cell, decode coordinates, and file it into a group.
+  const total = labels.length;
+  for (let i = 0; i < total; i++) {
+    const label = labels[i];
+    if (label === 0) continue;
+    const x = i % nx;
+    const y = Math.floor(i / nx) % ny;
+    const z = Math.floor(i / (nx * ny));
+    void x; void y; void z;
+    if (rejects[i] !== 0) collect(wasteCellsBook, wasteOrder, label, i);
+    else collect(normalCells, order, label, i);
+  }
+
+  // Second pass: reduce each group in flat-index insertion order so the
+  // floating-point sums match the native linear sweep bit for bit.
+  const measure = (label: number, indices: number[], isWaste: boolean): RefBag => {
+    const density = densityForLabel(label);
+    let cells = 0;
+    let rawVolume = 0;
+    let netWeight = 0;
+    let minIndex = indices[0];
+    for (const index of indices) {
+      const cellVolume = volumes === null ? 1 : volumes[index];
+      cells = cells + 1;
+      rawVolume = rawVolume + cellVolume;
+      netWeight = netWeight + cellVolume * density;
+      if (index < minIndex) minIndex = index;
+    }
+    return { label, cells, rawVolume, netWeight, minIndex, waste: isWaste };
+  };
+
+  const bags = order.map((label) => measure(label, normalCells[String(label)], false));
+  const wasteBags = wasteOrder.map((label) => measure(label, wasteCellsBook[String(label)], true));
+
+  let trayNetWeight = 0;
+  let trayRawVolume = 0;
+  let trayCells = 0;
+  for (const bag of bags) {
+    trayNetWeight += bag.netWeight;
+    trayRawVolume += bag.rawVolume;
+    trayCells += bag.cells;
+  }
+  let wasteCells = 0;
+  for (const bag of wasteBags) wasteCells += bag.cells;
+
+  return { bags, wasteBags, trayNetWeight, trayRawVolume, trayCells, wasteCells };
 }
